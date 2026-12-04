@@ -267,7 +267,7 @@ private struct CartLineRow: View {
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.ink)
                                 .frame(minWidth: 18)
-                            CircleIconButton(systemImage: "plus", size: 32) { line.count = min(20, line.count + 1) }
+                            CircleIconButton(systemImage: "plus", size: 32) { line.count = min(CartLine.maxCount, line.count + 1) }
                         }
                     }
                 }
@@ -314,6 +314,8 @@ struct ProductPickerView: View {
     @Environment(\.dismiss) private var dismiss
     let lineID: String
     @State private var term = ""
+    /// Why the last search shows nothing new: no results, or an error.
+    @State private var message: String?
 
     private var line: CartLine? { store.shopping.lines.first { $0.id == lineID } }
 
@@ -334,6 +336,13 @@ struct ProductPickerView: View {
                         .submitLabel(.search)
                         .onSubmit(search)
                     CircleIconButton(systemImage: "magnifyingglass", size: 52, action: search)
+                }
+
+                if let message, line?.status != .searching {
+                    Text(message)
+                        .font(.sans(13))
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if line?.status == .searching {
@@ -385,10 +394,19 @@ struct ProductPickerView: View {
         }
     }
 
+    /// Refreshes the options only. The pick changes when you tap a product.
     private func search() {
         let query = term.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return }
-        Task { await store.shopping.search(lineID: lineID, term: query, using: store.picnic) }
+        guard !query.isEmpty, line?.status != .searching else { return }
+        message = nil
+        Task { @MainActor in
+            let error = await store.shopping.search(lineID: lineID, term: query, using: store.picnic, autoPick: false)
+            if let error {
+                message = error
+            } else if line?.candidates.isEmpty == true {
+                message = "Nothing found for “\(query)”. Try a shorter or Dutch name."
+            }
+        }
     }
 }
 

@@ -523,8 +523,21 @@ private struct GroceryEditSheet: View {
 
     @State private var name = ""
     @State private var amount = ""
+    @State private var searchTerm = ""
     @State private var haveIt = false
     @State private var confirmRemove = false
+
+    /// Renamed, but Picnic would still be searched for the old product.
+    private var searchLooksStale: Bool {
+        name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(item.name) != .orderedSame
+            && searchTerm.trimmingCharacters(in: .whitespaces) == item.picnicSearchTerm
+    }
+
+    private var searchHint: String {
+        searchLooksStale
+            ? "Still searching for “\(item.picnicSearchTerm)”. Change it if this is a different product."
+            : "Picnic finds the most with the Dutch name."
+    }
 
     var body: some View {
         PageScroll {
@@ -545,6 +558,14 @@ private struct GroceryEditSheet: View {
                     Eyebrow("Amount")
                     InputField(placeholder: "e.g. 500 g", text: $amount, plain: true)
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    Eyebrow("Search Picnic for")
+                    InputField(placeholder: "Dutch name, e.g. kikkererwten", text: $searchTerm, plain: true)
+                    Text(searchHint)
+                        .font(.sans(12))
+                        .foregroundStyle(searchLooksStale ? Theme.accent : Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle(isOn: $haveIt) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("I already have this").font(.sans(15, .semibold)).foregroundStyle(Theme.ink)
@@ -559,6 +580,8 @@ private struct GroceryEditSheet: View {
                     var updated = item
                     updated.name = name.trimmingCharacters(in: .whitespaces)
                     updated.amount = amount.trimmingCharacters(in: .whitespaces)
+                    let search = searchTerm.trimmingCharacters(in: .whitespaces)
+                    if !search.isEmpty { updated.picnicSearchTerm = search }
                     updated.pantryStaple = haveIt
                     if !updated.name.isEmpty { store.updateGrocery(planID, updated) }
                     dismiss()
@@ -581,6 +604,7 @@ private struct GroceryEditSheet: View {
         .onAppear {
             name = item.name
             amount = item.amount
+            searchTerm = item.picnicSearchTerm
             haveIt = item.pantryStaple
         }
         .confirmationDialog("Remove \(item.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {

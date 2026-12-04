@@ -151,7 +151,8 @@ final class AppStore {
         plans[p].plan.groceries[g] = item
         if old.name.caseInsensitiveCompare(item.name) != .orderedSame {
             // A different ingredient changes the recipes, so remember it for "Update recipes".
-            if item.picnicSearchTerm == old.picnicSearchTerm { plans[p].plan.groceries[g].picnicSearchTerm = item.name }
+            // The Picnic search term is left as the cook set it in the sheet: names are English,
+            // and an English name finds far less on Picnic than the Dutch term.
             recordEdit(p, "replaced \(old.name) with \(item.name)")
         } else if old.amount != item.amount {
             recordEdit(p, "changed \(item.name) to \(item.amount)")

@@ -51,7 +51,9 @@ Minimal warm-white layout with hairline cards and black buttons. Big titles use 
 - `Services/ClaudePlanner.swift`: the prompt, the JSON schema (structured outputs), key validation and the Messages API call.
 - `Services/PicnicClient.swift`: Picnic login (with 2FA), search and add-to-cart.
 - `Services/Keychain.swift`: secure storage for the key and Picnic session.
-- `Services/ShoppingList.swift`: matches grocery items to Picnic products and adds them to the cart.
+- `Services/ShoppingList.swift`: matches grocery items to Picnic products and adds them to the cart. The first search picks the top result; after that the pick only changes when you tap a product.
+- `Services/PicnicPage.swift`: reads the products from a Picnic search page in the order Picnic shows them.
+- `Services/PackSize.swift`: reads amounts and pack sizes ("1.2 kg", "6 x 125 g", "4 stuks") to work out how many packs to order.
 - `Services/AppStore.swift`: app state, onboarding status, saved plans.
 - `Views/Theme.swift`: colours, fonts, cards, buttons, inputs.
 - `Views/OnboardingView.swift`: welcome, connect Claude, log in to Picnic.

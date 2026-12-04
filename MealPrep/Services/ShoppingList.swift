@@ -3,6 +3,9 @@ import Observation
 
 /// One grocery row matched to a Picnic product.
 struct CartLine: Identifiable, Hashable {
+    /// Most packs of one product the app puts in the cart.
+    static let maxCount = 20
+
     enum Status: Hashable {
         case idle, searching, matched, noMatch, adding, added
         case failed(String)
@@ -81,26 +84,53 @@ final class ShoppingList {
         }
     }
 
-    func search(lineID: String, term: String, using picnic: PicnicSession) async {
+    /// Searches Picnic for one line and refreshes its options. With `autoPick` the top result
+    /// becomes the pick, which is what the first match needs. The picker passes false: looking
+    /// around there never changes the pick, only tapping a product does.
+    /// Returns the error message if the search failed.
+    @discardableResult
+    func search(lineID: String, term: String, using picnic: PicnicSession, autoPick: Bool = true) async -> String? {
         update(lineID) { $0.status = .searching }
         do {
             let results = try await picnic.search(term)
-            update(lineID) {
-                $0.candidates = Array(results.prefix(12))
-                $0.selected = results.first
-                $0.status = results.isEmpty ? .noMatch : .matched
+            update(lineID) { line in
+                line.candidates = Array(results.prefix(12))
+                if autoPick {
+                    line.selected = nil
+                    if let top = results.first { Self.pick(top, on: &line) }
+                }
+                line.status = line.selected == nil && results.isEmpty ? .noMatch : .matched
             }
+            return nil
         } catch {
-            update(lineID) { $0.status = .failed(error.localizedDescription) }
-            errorMessage = error.localizedDescription
+            let message = error.localizedDescription
+            update(lineID) { line in
+                // A failed search in the picker leaves a good pick alone.
+                line.status = !autoPick && line.selected != nil ? .matched : .failed(message)
+            }
+            // The picker shows its own errors.
+            if autoPick { errorMessage = message }
+            return message
         }
     }
 
     func choose(_ product: PicnicProduct, for lineID: String) {
-        update(lineID) {
-            $0.selected = product
-            $0.status = .matched
+        update(lineID) { line in
+            // Tapping the current pick again keeps a quantity you set by hand.
+            if line.selected?.id != product.id { Self.pick(product, on: &line) }
+            line.status = .matched
         }
+    }
+
+    /// Makes `product` the pick and orders enough packs of it to cover the amount the plan needs.
+    private static func pick(_ product: PicnicProduct, on line: inout CartLine) {
+        line.selected = product
+        line.count = PackSize.packCount(
+            amount: line.item.amount,
+            packSize: product.unitQuantity,
+            estimate: line.item.packages,
+            limit: CartLine.maxCount
+        )
     }
 
     func addAll(using picnic: PicnicSession) async {

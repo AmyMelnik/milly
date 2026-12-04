@@ -18,6 +18,20 @@ struct PicnicProduct: Identifiable, Hashable, Codable {
     var priceText: String { priceCents.map(Money.format) ?? "" }
 }
 
+extension PicnicProduct {
+    /// From the `sellingUnit` of a search result tile.
+    init?(sellingUnit unit: [String: Any]) {
+        guard let id = unit["id"] as? String else { return nil }
+        self.init(
+            id: id,
+            name: unit["name"] as? String ?? id,
+            priceCents: unit["display_price"] as? Int,
+            unitQuantity: unit["unit_quantity"] as? String,
+            imageId: unit["image_id"] as? String
+        )
+    }
+}
+
 struct PicnicCart {
     var totalCount: Int
     var totalPriceCents: Int
@@ -121,10 +135,7 @@ final class PicnicSession {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let query = term.addingPercentEncoding(withAllowedCharacters: allowed) ?? term
         let page = try await send("GET", "/pages/search-page-results?search_term=\(query)")
-        var found: [PicnicProduct] = []
-        var seen = Set<String>()
-        Self.collectTiles(in: page, into: &found, seen: &seen)
-        return found
+        return PicnicPage.sellingUnits(in: page).compactMap(PicnicProduct.init(sellingUnit:))
     }
 
     @discardableResult
@@ -181,29 +192,6 @@ final class PicnicSession {
     }
 
     // MARK: Parsing
-
-    /// Search results come back as a UI page tree; products are the SELLING_UNIT_TILE nodes.
-    private static func collectTiles(in node: Any?, into found: inout [PicnicProduct], seen: inout Set<String>) {
-        if let dict = node as? [String: Any] {
-            if dict["type"] as? String == "SELLING_UNIT_TILE",
-               let unit = dict["sellingUnit"] as? [String: Any],
-               let id = unit["id"] as? String,
-               !seen.contains(id) {
-                seen.insert(id)
-                found.append(PicnicProduct(
-                    id: id,
-                    name: unit["name"] as? String ?? id,
-                    priceCents: unit["display_price"] as? Int,
-                    unitQuantity: unit["unit_quantity"] as? String,
-                    imageId: unit["image_id"] as? String
-                ))
-                return
-            }
-            for value in dict.values { collectTiles(in: value, into: &found, seen: &seen) }
-        } else if let array = node as? [Any] {
-            for value in array { collectTiles(in: value, into: &found, seen: &seen) }
-        }
-    }
 
     private static func parseCart(_ json: Any?) -> PicnicCart {
         let dict = json as? [String: Any] ?? [:]
